@@ -1,11 +1,13 @@
 // Emulator Manager — sobe/derruba emuladores Android (AVD) locais como processos.
-// Cada AVD vira uma instância na porta 555X e aparece no `adb devices` como emulator-555X.
+// Cada AVD tem uma porta console fixa (persistida em emulatorPorts.js) e aparece no
+// `adb devices` como emulator-<porta>.
 
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { sdkRoot } from "./adbPath.js";
+import { readPortConfig, createPortStore } from "./emulatorPorts.js";
 
 const execP = promisify(execFile);
 
@@ -76,28 +78,14 @@ function safeDirs(p) {
   }
 }
 
-/** Porta par livre p/ novo emulador (5554..5682), evitando as já em uso. */
-function freePort(usedSet) {
-  for (let p = 5554; p <= 5682; p += 2) if (!usedSet.has(p)) return p;
-  throw new Error("sem portas de emulador livres");
-}
-
-/** Portas de emuladores já presentes no adb (emulator-NNNN), inclui os externos. */
-async function busyAdbPorts() {
-  try {
-    const { stdout } = await execP(ADB, ["devices"], { timeout: 5000 });
-    const ports = new Set();
-    for (const line of stdout.split("\n")) {
-      const m = line.match(/^emulator-(\d+)\b/);
-      if (m) ports.add(Number(m[1]));
-    }
-    return ports;
-  } catch {
-    return new Set();
+export function createEmulatorManager({ ports, gpu, bootGraceMs = 3000 } = {}) {
+  if (!ports) {
+    const cfg = readPortConfig(); // config inválida lança aqui -> servidor não sobe
+    ports = createPortStore(cfg);
+    gpu = gpu ?? cfg.gpu;
   }
-}
-
-export function createEmulatorManager() {
+  gpu = gpu || "auto";
+  const pending = new Map(); // avdName -> Promise do start em andamento
   const running = new Map(); // avdName -> { proc, port, serial, startedAt }
   const nameCache = new Map(); // serial -> nome do AVD (não muda; cacheado)
 
@@ -110,12 +98,27 @@ export function createEmulatorManager() {
     }
   }
 
-  async function start(name) {
-    if (running.has(name)) return running.get(name);
-    const used = new Set([...running.values()].map((r) => r.port));
-    for (const p of await busyAdbPorts()) used.add(p);
-    const port = freePort(used);
+  function start(name) {
+    const e = running.get(name);
+    if (e) return Promise.resolve({ name, port: e.port, serial: e.serial });
+    if (pending.has(name)) return pending.get(name);
+    const p = doStart(name).finally(() => pending.delete(name));
+    pending.set(name, p);
+    return p;
+  }
+
+  async function doStart(name) {
+    // já rodando fora do nosso controle: não sobe de novo nem consome slot de porta
+    const live = await avdSerials();
+    const external = live[name];
+    if (external) return { name, port: Number(external.split("-")[1]), serial: external };
+
+    const port = ports.get(name) ?? ports.assign(name, await listAvds());
     const serial = `emulator-${port}`;
+    const other = Object.keys(live).find((n) => live[n] === serial);
+    if (other) throw new Error(`porta ${port} ocupada por ${other} — pare-o antes de iniciar ${name}`);
+
+    nameCache.delete(serial); // porta pode ter sido usada por outro AVD antes
     const args = [
       "-avd", name,
       "-port", String(port),
@@ -123,12 +126,28 @@ export function createEmulatorManager() {
       "-no-boot-anim",
       "-no-snapshot",
       "-no-audio",
-      "-gpu", "auto",
+      "-gpu", gpu,
     ];
     const proc = spawn(EMULATOR, args, { detached: false, stdio: "ignore", windowsHide: true });
     const entry = { proc, port, serial, startedAt: Date.now(), name };
     running.set(name, entry);
-    proc.on("exit", () => running.delete(name));
+    const forget = () => { if (running.get(name) === entry) running.delete(name); };
+    proc.on("exit", forget);
+
+    // janela de graça: saída/erro logo ao iniciar vira falha clara
+    await new Promise((resolve, reject) => {
+      const to = setTimeout(done, bootGraceMs);
+      function done(err) {
+        clearTimeout(to);
+        proc.off("exit", onExit);
+        proc.off("error", onError);
+        if (err) { forget(); reject(err); } else resolve();
+      }
+      const onExit = (code) => done(new Error(`emulador ${name} saiu ao iniciar (porta ${port}, código ${code})`));
+      const onError = (e) => done(new Error(`emulador ${name} falhou ao iniciar (porta ${port}): ${e.message}`));
+      proc.on("exit", onExit);
+      proc.on("error", onError);
+    });
     return { name, port, serial };
   }
 
@@ -167,8 +186,12 @@ export function createEmulatorManager() {
       p.on("error", (e) => { clearTimeout(to); reject(e); });
       p.on("exit", (code) => {
         clearTimeout(to);
-        if (code === 0) resolve({ ok: true, name });
-        else reject(new Error(err.trim().split("\n").pop() || `avdmanager saiu com código ${code}`));
+        if (code === 0) {
+          listAvds().then(
+            (avds) => { try { resolve({ ok: true, name, port: ports.assign(name, avds) }); } catch (e) { reject(e); } },
+            reject
+          );
+        } else reject(new Error(err.trim().split("\n").pop() || `avdmanager saiu com código ${code}`));
       });
     });
   }
@@ -219,6 +242,8 @@ export function createEmulatorManager() {
 
   /** Garante nomes cacheados p/ os serials dados (só consulta os faltantes). */
   async function ensureNames(serials) {
+    const keep = new Set(serials);
+    for (const cached of nameCache.keys()) if (!keep.has(cached)) nameCache.delete(cached);
     await Promise.all(serials.filter((s) => !nameCache.has(s)).map((s) => nameOfSerial(s)));
   }
 
@@ -231,7 +256,7 @@ export function createEmulatorManager() {
     const [avds, map] = await Promise.all([listAvds(), avdSerials()]);
     return avds.map((name) => {
       const serial = map[name] || running.get(name)?.serial || null;
-      return { name, running: Boolean(serial), serial };
+      return { name, running: Boolean(serial), serial, port: ports.get(name) ?? null };
     });
   }
 
