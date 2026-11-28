@@ -220,6 +220,8 @@ Cada AVD recebe uma porta de console fixa, gravada em disco e reutilizada a cada
 | `PF_EMU_PORTS_FILE` | `~/.phone-farm/emulator-ports.json` | onde o mapa AVD → porta é salvo |
 | `PF_EMU_GPU` | `auto` | modo GPU do emulador |
 
+A faixa padrão comporta 16 emuladores (5554–5584); para mais, aumente `PF_EMU_PORT_MAX`. Para rodar os testes do servidor (`npm test` em `server/`) use Node >= 22.3 (`--experimental-test-module-mocks`).
+
 Faixa esgotada gera o erro `sem porta livre na faixa MIN–MAX — aumente PF_EMU_PORT_MAX` (ex.: `PF_EMU_PORT_MAX=5700`). O emulador roda com janela oculta (`-qt-hide-window`), não headless — mantém a GPU.
 
 ## Estrutura

@@ -1,7 +1,7 @@
 // Porta console fixa por AVD, persistida em disco. Faixa configuravel via env.
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 function parsePort(env, name, def) {
   const raw = env[name];
@@ -21,12 +21,12 @@ export function readPortConfig(env = process.env) {
     min,
     max,
     gpu: env.PF_EMU_GPU || "auto",
-    file: env.PF_EMU_PORTS_FILE || join(homedir(), ".phone-farm", "emulator-ports.json"),
+    file: env.PF_EMU_PORTS_FILE ? resolve(env.PF_EMU_PORTS_FILE) : join(homedir(), ".phone-farm", "emulator-ports.json"),
   };
 }
 
 export function createPortStore({ min, max, file }) {
-  let map = {};
+  let map = Object.create(null); // sem protótipo: "constructor"/"__proto__" são nomes válidos
   let raw = null;
   try {
     raw = readFileSync(file, "utf8");
@@ -36,37 +36,49 @@ export function createPortStore({ min, max, file }) {
   if (raw !== null) {
     let parsed;
     try {
-      parsed = JSON.parse(raw);
+      parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
     } catch (e) {
       throw new Error(`JSON inválido em ${file}: ${e.message}`);
     }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error(`Conteúdo inválido em ${file}: esperado um objeto { avd: porta }`);
     }
-    map = parsed;
+    const seen = new Map();
+    for (const [k, v] of Object.entries(parsed)) {
+      if (!Number.isInteger(v) || v < 1024 || v > 65534 || v % 2 !== 0) {
+        throw new Error(`Porta inválida para "${k}" em ${file}: ${JSON.stringify(v)} (esperado par entre 1024 e 65534)`);
+      }
+      if (seen.has(v)) throw new Error(`Porta ${v} duplicada em ${file}: "${seen.get(v)}" e "${k}"`);
+      seen.set(v, k);
+    }
+    map = Object.assign(Object.create(null), parsed);
   }
 
-  function save() {
+  function save(data) {
     mkdirSync(dirname(file), { recursive: true });
     const tmp = `${file}.tmp`;
-    writeFileSync(tmp, JSON.stringify(map, null, 2));
+    writeFileSync(tmp, JSON.stringify(data, null, 2));
     renameSync(tmp, file);
   }
 
   return {
     get: (name) => map[name],
     all: () => ({ ...map }),
-    assign(name, liveAvds) {
+    /** busyPorts: portas vivas no adb agora — não são escolhidas (nem gravadas). */
+    assign(name, liveAvds, busyPorts) {
       if (map[name] !== undefined) return map[name];
+      // trabalha numa cópia: se save() falhar, o mapa em memória não muda
+      const next = Object.assign(Object.create(null), map);
       if (liveAvds) {
         const live = new Set(liveAvds);
-        for (const k of Object.keys(map)) if (!live.has(k)) delete map[k];
+        for (const k of Object.keys(next)) if (!live.has(k)) delete next[k];
       }
-      const used = new Set(Object.values(map));
+      const used = new Set([...Object.values(next), ...(busyPorts ?? [])]);
       for (let p = min; p <= max; p += 2) {
         if (!used.has(p)) {
-          map[name] = p;
-          save();
+          next[name] = p;
+          save(next);
+          map = next;
           return p;
         }
       }

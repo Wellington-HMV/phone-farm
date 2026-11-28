@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.3"
+  },
   "description": "Backend do Phone Farm — REST + WebSocket, device source adb/mock",
   "scripts": {
     "dev": "node --watch src/index.js",

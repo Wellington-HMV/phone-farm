@@ -123,7 +123,8 @@ export function createEmulatorManager({ ports, gpu, bootGraceMs = 3000 } = {}) {
     const external = live[name];
     if (external) return { name, port: Number(external.split("-")[1]), serial: external };
 
-    const port = ports.get(name) ?? ports.assign(name, await listAvdsOrUndefined());
+    // porta nova: evita também as já vivas no adb (ex.: emuladores iniciados por versão antiga)
+    const port = ports.get(name) ?? ports.assign(name, await listAvdsOrUndefined(), await livePorts());
     const serial = `emulator-${port}`;
     const other = Object.keys(live).find((n) => live[n] === serial);
     if (other) throw new Error(`porta ${port} ocupada por ${other} — pare-o antes de iniciar ${name}`);
@@ -210,6 +211,16 @@ export function createEmulatorManager({ ports, gpu, bootGraceMs = 3000 } = {}) {
     return [...running.values()].map(({ name, port, serial, startedAt }) => ({
       name, port, serial, startedAt,
     }));
+  }
+
+  /** Portas console dos emuladores vivos no adb agora (com ou sem nome resolvido). */
+  async function livePorts() {
+    try {
+      const { stdout } = await execP(ADB, ["devices"], { timeout: 5000 });
+      return stdout.split("\n").map((l) => l.match(/^emulator-(\d+)\b/)?.[1]).filter(Boolean).map(Number);
+    } catch {
+      return [];
+    }
   }
 
   /** Mapa nome-do-AVD -> serial p/ TODOS emuladores no adb (inclui externos). */

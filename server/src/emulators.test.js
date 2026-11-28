@@ -1,8 +1,8 @@
-import { test, mock, beforeEach } from "node:test";
+import { test, mock, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { promisify } from "node:util";
 import { EventEmitter } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,6 +13,7 @@ let nextSpawnExit = null; // { code } | { error }
 function fakeExecFile() {}
 fakeExecFile[promisify.custom] = async (_cmd, args) => {
   if (args[0] === "-list-avds") {
+    if (state.onListAvds) await state.onListAvds();
     if (state.listFails) throw new Error("emulator quebrado");
     return { stdout: state.avds.join("\n") + "\n" };
   }
@@ -53,6 +54,8 @@ const { createEmulatorManager } = await import(new URL("./emulators.js", import.
 const { createPortStore } = await import(new URL("./emulatorPorts.js", import.meta.url).href);
 
 let store;
+let tmpDir;
+afterEach(() => rmSync(tmpDir, { recursive: true, force: true }));
 beforeEach(() => {
   state.devices = [];
   state.names = {};
@@ -60,8 +63,8 @@ beforeEach(() => {
   state.listFails = false;
   spawned.length = 0;
   nextSpawnExit = null;
-  const dir = mkdtempSync(join(tmpdir(), "pf-emu-"));
-  store = createPortStore({ min: 5554, max: 5584, file: join(dir, "ports.json") });
+  tmpDir = mkdtempSync(join(tmpdir(), "pf-emu-"));
+  store = createPortStore({ min: 5554, max: 5584, file: join(tmpDir, "ports.json") });
 });
 
 const mk = (extra = {}) => createEmulatorManager({ ports: store, gpu: "auto", bootGraceMs: 20, ...extra });
@@ -153,20 +156,36 @@ async function managerPoll(emu) {
   return serials.map((s) => emu.nameOf(s));
 }
 
-test("porta reciclada: start do outro AVD limpa o nome em cache", async () => {
+test("porta reciclada: start do outro AVD limpa o nome em cache (corrida com o poll)", async () => {
+  // O avdSerials do início de start já evicta serials mortos, então a linha
+  // nameCache.delete(serial) em doStart só importa numa corrida: um poll do
+  // manager cacheia emulator-5554 com o nome antigo ENQUANTO start espera o
+  // -list-avds (depois do avdSerials). É defesa em profundidade contra isso.
   const emu = mk();
   state.avds = ["AVD-A", "AVD-B"];
-  await emu.start("AVD-A");
-  state.devices = ["emulator-5554"];
-  state.names = { "emulator-5554": "AVD-A" };
-  assert.deepEqual(await managerPoll(emu), ["AVD-A"]);
-  await emu.stop("AVD-A"); // some do adb; cache ainda guarda AVD-A até o próximo poll
-  store.assign("AVD-B", ["AVD-B"]); // AVD-A fora da lista viva -> AVD-B herda 5554
+  state.onListAvds = async () => {
+    state.onListAvds = null;
+    state.devices = ["emulator-5554"];
+    state.names = { "emulator-5554": "AVD-A" }; // resto do AVD-A, visto pelo poll
+    assert.deepEqual(await managerPoll(emu), ["AVD-A"]);
+    state.devices = [];
+  };
+  await emu.start("AVD-B"); // AVD-B recebe 5554 (store vazio); cache ainda tem 5554 -> AVD-A
   assert.equal(store.get("AVD-B"), 5554);
-  await emu.start("AVD-B");
   state.devices = ["emulator-5554"];
   state.names = { "emulator-5554": "AVD-B" };
   assert.deepEqual(await managerPoll(emu), ["AVD-B"]);
+});
+
+test("start de AVD novo pula porta já viva no adb (emulador de versão antiga)", async () => {
+  const emu = mk();
+  state.avds = ["A"];
+  state.devices = ["emulator-5554"];
+  state.names = { "emulator-5554": "Legado" };
+  const r = await emu.start("A");
+  assert.equal(r.port, 5556);
+  assert.equal(store.get("A"), 5556);
+  assert.equal(store.get("Legado"), undefined);
 });
 
 test("ensureNames remove do cache serials fora da lista (porta some e volta)", async () => {
