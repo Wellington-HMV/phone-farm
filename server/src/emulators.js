@@ -98,6 +98,16 @@ export function createEmulatorManager({ ports, gpu, bootGraceMs = 3000 } = {}) {
     }
   }
 
+  /** Como listAvds, mas devolve undefined em falha (assign então não poda o mapa). */
+  async function listAvdsOrUndefined() {
+    try {
+      const { stdout } = await execP(EMULATOR, ["-list-avds"], { timeout: 8000 });
+      return stdout.split("\n").map((s) => s.trim()).filter(Boolean);
+    } catch {
+      return undefined;
+    }
+  }
+
   function start(name) {
     const e = running.get(name);
     if (e) return Promise.resolve({ name, port: e.port, serial: e.serial });
@@ -113,7 +123,7 @@ export function createEmulatorManager({ ports, gpu, bootGraceMs = 3000 } = {}) {
     const external = live[name];
     if (external) return { name, port: Number(external.split("-")[1]), serial: external };
 
-    const port = ports.get(name) ?? ports.assign(name, await listAvds());
+    const port = ports.get(name) ?? ports.assign(name, await listAvdsOrUndefined());
     const serial = `emulator-${port}`;
     const other = Object.keys(live).find((n) => live[n] === serial);
     if (other) throw new Error(`porta ${port} ocupada por ${other} — pare-o antes de iniciar ${name}`);
@@ -187,7 +197,7 @@ export function createEmulatorManager({ ports, gpu, bootGraceMs = 3000 } = {}) {
       p.on("exit", (code) => {
         clearTimeout(to);
         if (code === 0) {
-          listAvds().then(
+          listAvdsOrUndefined().then(
             (avds) => { try { resolve({ ok: true, name, port: ports.assign(name, avds) }); } catch (e) { reject(e); } },
             reject
           );

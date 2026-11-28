@@ -6,13 +6,16 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const state = { devices: [], names: {}, avds: [] };
+const state = { devices: [], names: {}, avds: [], listFails: false };
 const spawned = [];
 let nextSpawnExit = null; // { code } | { error }
 
 function fakeExecFile() {}
 fakeExecFile[promisify.custom] = async (_cmd, args) => {
-  if (args[0] === "-list-avds") return { stdout: state.avds.join("\n") + "\n" };
+  if (args[0] === "-list-avds") {
+    if (state.listFails) throw new Error("emulator quebrado");
+    return { stdout: state.avds.join("\n") + "\n" };
+  }
   if (args[0] === "devices") {
     return { stdout: "List of devices attached\n" + state.devices.map((s) => `${s}\tdevice`).join("\n") + "\n" };
   }
@@ -54,6 +57,7 @@ beforeEach(() => {
   state.devices = [];
   state.names = {};
   state.avds = [];
+  state.listFails = false;
   spawned.length = 0;
   nextSpawnExit = null;
   const dir = mkdtempSync(join(tmpdir(), "pf-emu-"));
@@ -175,4 +179,22 @@ test("ensureNames remove do cache serials fora da lista (porta some e volta)", a
   state.devices = ["emulator-5556"];
   state.names = { "emulator-5556": "AVD-B" };
   assert.deepEqual(await managerPoll(emu), ["AVD-B"]);
+});
+
+test("-list-avds falhando não apaga mapeamentos existentes (start)", async () => {
+  const emu = mk();
+  store.assign("A"); // 5554
+  store.assign("B"); // 5556
+  state.listFails = true;
+  assert.equal((await emu.start("C")).port, 5558);
+  assert.equal(store.get("A"), 5554);
+  assert.equal(store.get("B"), 5556);
+});
+
+test("-list-avds falhando não apaga mapeamentos existentes (create)", async () => {
+  const emu = mk();
+  store.assign("A");
+  state.listFails = true;
+  assert.deepEqual(await emu.create("Novo"), { ok: true, name: "Novo", port: 5556 });
+  assert.equal(store.get("A"), 5554);
 });
