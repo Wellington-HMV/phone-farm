@@ -5,6 +5,7 @@ import { listEmulators, startEmulator, stopEmulator } from "../api/client.js";
 export default function EmulatorBar() {
   const [data, setData] = useState({ sdk: true, avds: [] });
   const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
 
   const refresh = useCallback(() => {
     listEmulators().then(setData).catch(() => {});
@@ -28,7 +29,10 @@ export default function EmulatorBar() {
   const act = async (name, running) => {
     setBusy(name);
     try {
-      await (running ? stopEmulator(name) : startEmulator(name));
+      const r = await (running ? stopEmulator(name) : startEmulator(name));
+      setError(r && r.ok === false ? `${name}: ${r.error}` : null);
+    } catch (e) {
+      setError(`${name}: ${e.message || e}`);
     } finally {
       setBusy(null);
       refresh();
@@ -49,13 +53,19 @@ export default function EmulatorBar() {
               ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30 hover:bg-rose-500/15 hover:text-rose-300 hover:ring-rose-500/30"
               : "bg-slate-800 text-slate-300 ring-slate-700 hover:bg-sky-600 hover:text-white"
           }`}
-          title={a.running ? `parar ${a.name} (${a.serial})` : `iniciar ${a.name}`}
+          title={
+            a.running
+              ? `parar ${a.name} (${a.serial})`
+              : `iniciar ${a.name}${a.port ? ` (porta ${a.port})` : ""}`
+          }
         >
           <span className={`h-1.5 w-1.5 rounded-full ${a.running ? "bg-emerald-400" : "bg-slate-500"}`} />
           {a.name}
+          {a.port && <span className="opacity-50 tabular-nums">:{a.port}</span>}
           <span className="opacity-60">{busy === a.name ? "…" : a.running ? "■" : "▶"}</span>
         </button>
       ))}
+      {error && <span className="basis-full text-xs text-rose-400">{error}</span>}
     </div>
   );
 }

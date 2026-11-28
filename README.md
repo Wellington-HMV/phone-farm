@@ -199,7 +199,7 @@ que roda no PC dele.
 | GET | `/api/devices/:id/record?seconds=` | grava a tela e baixa o `.mp4` (`screenrecord`) |
 | POST | `/api/provision` | (frontend) cria + sobe um AVD novo |
 | GET | `/api/emulators` | lista AVDs e quais estão rodando |
-| POST | `/api/emulators/:name/start` | sobe o AVD (headless, porta 555X) |
+| POST | `/api/emulators/:name/start` | sobe o AVD (janela oculta, porta fixa por AVD) |
 | POST | `/api/emulators/:name/stop` | derruba o AVD |
 | POST | `/api/emulators` | cria AVD (`{name}`) e já sobe |
 | WS | `/ws` | push da lista a cada mudança |
@@ -207,8 +207,20 @@ que roda no PC dele.
 ### Fluxo emulador
 1. Backend detecta o SDK → habilita emuladores locais.
 2. UI lista os AVDs na barra **Emuladores (AVD)**; clique ▶ p/ subir.
-3. O emulador sobe headless, o `adb` o detecta, e ele aparece na grade.
+3. O emulador sobe com janela oculta, o `adb` o detecta, e ele aparece na grade.
 4. Modal: Back/Home/Recents/Power (keyevent adb), **Shot** (screencap real), **Parar emulador**.
+
+### Portas dos emuladores
+Cada AVD recebe uma porta de console fixa, gravada em disco e reutilizada a cada start (o serial `emulator-NNNN` não muda entre reinícios). Cada emulador usa 2 portas (console par + adb = +1).
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `PF_EMU_PORT_MIN` | `5554` | início da faixa |
+| `PF_EMU_PORT_MAX` | `5584` | fim da faixa |
+| `PF_EMU_PORTS_FILE` | `~/.phone-farm/emulator-ports.json` | onde o mapa AVD → porta é salvo |
+| `PF_EMU_GPU` | `auto` | modo GPU do emulador |
+
+Faixa esgotada gera o erro `sem porta livre na faixa MIN–MAX — aumente PF_EMU_PORT_MAX` (ex.: `PF_EMU_PORT_MAX=5700`). O emulador roda com janela oculta (`-qt-hide-window`), não headless — mantém a GPU.
 
 ## Estrutura
 

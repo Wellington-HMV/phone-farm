@@ -89,7 +89,7 @@ export async function provision() {
 
 // ---- emuladores (AVD) locais ----
 export async function listEmulators() {
-  return getJson("/api/emulators"); // { sdk, avds: [{name, running, serial}] }
+  return getJson("/api/emulators"); // { sdk, avds: [{name, running, serial, port}] }
 }
 
 export async function listImages() {
