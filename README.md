@@ -261,21 +261,26 @@ server/                  # backend
     mockSource.js        # fallback fake (sem SDK/adb)
 ```
 
-## Funcionalidades (protótipo)
+## Funcionalidades
 
 - Grade ajustável (4–7 col) **e** lista densa (escala p/ 10–50 telas)
-- Status por device: online / booting / offline
-- Status de teste: idle / running / pass / incerto / fail + contadores no header
+- **Espelho ao vivo** (MJPEG) de cada device com controle: toque, arraste, teclas, texto, URL, rotação
+- Emuladores pela UI: criar, subir e parar AVDs; devices USB via adb ou **WebUSB** no navegador
+- Status por device: online / booting / offline; status de teste: idle / running / pass / incerto / fail + contadores no header
 - Filtros (status, tipo, versão Android) e **agrupar por OS**
 - Multi-seleção + ações em lote (APK, limpar dados, screenshot, reiniciar)
-- "🤖 Testar app" (agente de IA) e foco/zoom
+- **Roteiro de automação** (script) rodando em vários devices
+- **🤖 Agente testador**: IA usa seu app como personas reais e devolve problemas com print
+- App desktop (Electron) com instalador Windows
 
 ## Próximos passos
 
-Ver fases em `PLANO.md`. Imediato:
-1. Trocar `src/data/mock.js` por client de API (REST/WS).
-2. Fase 1: integrar `ws-scrcpy` p/ tela real de 1 Android no `FakeScreen`.
-3. Fase 2: subir `redroid` em Docker e conectar N telas.
+Trabalho em aberto (detalhes em [`PLANO.md`](./PLANO.md)):
+1. Agente: gravar o caminho percorrido como roteiro reexecutável, sem gastar modelo ([#1](https://github.com/Wellington-HMV/phone-farm/issues/1)).
+2. Agente: agrupar achados parecidos entre devices ([#2](https://github.com/Wellington-HMV/phone-farm/issues/2)).
+3. Testar e documentar no Linux e macOS ([#3](https://github.com/Wellington-HMV/phone-farm/issues/3), bom para começar).
+4. Tela mais fluida que o MJPEG (ex.: scrcpy) e redroid (Android em container).
+5. Config externável (porta, SDK, AVDs a subir automaticamente).
 
 ## App desktop / instalador (Electron)
 
