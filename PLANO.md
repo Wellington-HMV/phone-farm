@@ -301,7 +301,7 @@ Meta: testar os apps do usuário antes de publicar. Substitui o "Rodar suite" qu
 - [x] Rotas `/api/agent/options`, `/api/agent-runs` (+ `:id`, `cancel`, `file`),
       `/api/devices/:id/packages`. UI `AgentModal` (nova execução, ao vivo, histórico).
 - [x] `adbPath.js`: acha o SDK no caminho padrão do SO (antes, SDK fora do PATH = mock).
-- [x] Testes: `cd server && npm test` (node:test, 12 casos).
+- [x] Testes: `npm test` (node:test, 53 casos no servidor; Node >= 22.3).
 - [x] E2E 1 (app Configurações, persona Jorge, Haiku, 40 turnos): 23 telas, US$ 0,03,
       fonte 200% aplicada e restaurada. Achou 2 bugs nossos, corrigidos:
       - agente estourava turnos sem relatório → orçamento no prompt + resgate `--resume`;

@@ -62,7 +62,7 @@ Detalhes em [🤖 Agente testador](#-agente-testador-ia-testa-seu-app-antes-de-p
 
 ### Obrigatório
 
-- **Node.js 18+** (e `npm`) — [nodejs.org](https://nodejs.org)
+- **Node.js 18+** (e `npm`; para rodar os testes do servidor, Node 22.3+) — [nodejs.org](https://nodejs.org)
 - **Git** p/ clonar o repositório
 
 > Só isso já roda o app em modo **mock** (devices falsos) — útil p/ conhecer a UI
@@ -182,7 +182,12 @@ que roda no PC dele.
 |---|---|---|
 | GET | `/api/health` | status + fonte |
 | GET | `/api/devices` | lista de devices |
-| POST | `/api/suite` | roda suite (body `{ids}`; vazio = todos) |
+| GET | `/api/agent/options` | personas e missões do agente testador |
+| GET | `/api/devices/:id/packages` | apps instalados no device (p/ escolher o que testar) |
+| GET / POST | `/api/agent-runs` | lista / inicia execuções do agente (só com adb, não no mock) |
+| GET | `/api/agent-runs/:id` | estado e veredito por device |
+| POST | `/api/agent-runs/:id/cancel` | cancela a execução |
+| GET | `/api/agent-runs/:id/file?device=&name=` | `report.md`, `findings.json` ou `shots/NN.png` |
 | POST | `/api/devices/:id/action` | keyevent (`back\|home\|recents\|power`) |
 | GET | `/api/devices/:id/screenshot` | PNG real via `adb screencap` (204 no mock) |
 | GET | `/api/devices/:id/stream?fps=&w=&q=` | stream MJPEG ao vivo; `w`=largura (downscale), `q`=qualidade |
@@ -220,7 +225,7 @@ Cada AVD recebe uma porta de console fixa, gravada em disco e reutilizada a cada
 | `PF_EMU_PORTS_FILE` | `~/.phone-farm/emulator-ports.json` | onde o mapa AVD → porta é salvo |
 | `PF_EMU_GPU` | `auto` | modo GPU do emulador |
 
-A faixa padrão comporta 16 emuladores (5554–5584); para mais, aumente `PF_EMU_PORT_MAX`. Para rodar os testes do servidor (`npm test` em `server/`) use Node >= 22.3 (`--experimental-test-module-mocks`).
+A faixa padrão comporta 16 emuladores (5554–5584); para mais, aumente `PF_EMU_PORT_MAX`. Para rodar os testes do servidor (`npm test` na raiz ou em `server/`) use Node >= 22.3 (`--experimental-test-module-mocks`).
 
 Faixa esgotada gera o erro `sem porta livre na faixa MIN–MAX — aumente PF_EMU_PORT_MAX` (ex.: `PF_EMU_PORT_MAX=5700`). O emulador roda com janela oculta (`-qt-hide-window`), não headless — mantém a GPU.
 
@@ -229,7 +234,7 @@ Faixa esgotada gera o erro `sem porta livre na faixa MIN–MAX — aumente PF_EM
 ```
 src/                     # frontend
   main.jsx               # entrypoint React
-  App.jsx                # orquestrador: filtros, suite, layout (usa useDevices)
+  App.jsx                # orquestrador: filtros, agente, layout (usa useDevices)
   index.css              # Tailwind + keyframes (scanline)
   api/client.js          # REST + WebSocket client (devices + emuladores)
   hooks/useDevices.js    # estado ao vivo (fetch inicial + WS com reconnect)
@@ -260,10 +265,10 @@ server/                  # backend
 
 - Grade ajustável (4–7 col) **e** lista densa (escala p/ 10–50 telas)
 - Status por device: online / booting / offline
-- Status de teste: idle / running / pass / fail + contadores no header
+- Status de teste: idle / running / pass / incerto / fail + contadores no header
 - Filtros (status, tipo, versão Android) e **agrupar por OS**
 - Multi-seleção + ações em lote (APK, limpar dados, screenshot, reiniciar)
-- "Rodar suite" (simulado) e foco/zoom
+- "🤖 Testar app" (agente de IA) e foco/zoom
 
 ## Próximos passos
 

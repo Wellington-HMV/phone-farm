@@ -14,7 +14,7 @@ Dev com hot reload: `cd server && npm run dev` + `npm run dev` (porta 5173).
 
 ## Antes do PR
 
-- `cd server && npm test` passando.
+- `npm test` passando (roda os testes do servidor; precisa de Node >= 22.3).
 - `npm run build` sem erro.
 - Mudança de UI? Coloque um print no PR.
 - Um assunto por PR, commits no estilo `feat: …`, `fix: …`, `docs: …`.

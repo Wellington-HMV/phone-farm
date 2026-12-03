@@ -10,7 +10,8 @@
     "build:web": "vite build --mode web",
     "preview": "vite preview",
     "serve": "node server/src/index.js",
-    "start": "vite build && node server/src/index.js"
+    "start": "vite build && node server/src/index.js",
+    "test": "npm --prefix server test"
   },
   "dependencies": {
     "@yume-chan/adb": "^2.6.0",
